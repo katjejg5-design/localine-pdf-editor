@@ -1,0 +1,9 @@
+{
+  "name": "paperline-pdf-editor",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local browser PDF text editing, signing, and annotation tool",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

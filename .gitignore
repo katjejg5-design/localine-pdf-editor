@@ -1,0 +1,8 @@
+outputs/
+work/
+*.pdf
+*.lnk
+node_modules/
+.env
+.env.*
+!.env.example
