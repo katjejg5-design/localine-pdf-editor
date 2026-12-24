@@ -46,6 +46,7 @@ async function loadFile(file) {
   try {
     $('#status').textContent = 'Opening PDF…';
     normalizeUndoBytes = null;
+    $('#undoNormalizeBtn').disabled = true;
     await core.load(file, { fileName: file.name });
     fileName = file.name;
     $('#name').textContent = fileName;
@@ -247,6 +248,7 @@ async function replaceAll() {
     const changed = edits.length - result.failed.length;
     if (changed) {
       normalizeUndoBytes = null;
+      $('#undoNormalizeBtn').disabled = true;
       await core.load(result.bytes, { fileName });
       core.setTool('text-edit');
       setMode('select');
@@ -296,8 +298,9 @@ async function normalizeDocumentFont() {
       $('#normalizeStatus').textContent = 'Could not apply the selected font to the PDF text objects.';
       return;
     }
-    normalizeUndoBytes = new Uint8Array(source);
     await core.load(result.bytes, { fileName });
+    normalizeUndoBytes = new Uint8Array(source);
+    $('#undoNormalizeBtn').disabled = false;
     core.setTool('text-edit');
     setMode('select');
     updatePageLabel();
@@ -317,23 +320,27 @@ async function normalizeDocumentFont() {
 }
 $('#normalizeBtn').onclick = normalizeDocumentFont;
 
+async function undoFontUnification() {
+  if (!normalizeUndoBytes) return;
+  const previous = normalizeUndoBytes;
+  normalizeUndoBytes = null;
+  $('#undoNormalizeBtn').disabled = true;
+  await core.load(previous, { fileName });
+  core.setTool('text-edit');
+  setMode('select');
+  updatePageLabel();
+  updateList();
+  $('#undo').disabled = !core.getState().canUndo;
+  $('#normalizeStatus').textContent = 'Restored the document before font unification.';
+}
+$('#undoNormalizeBtn').onclick = undoFontUnification;
+
 $('#undo').onclick = async () => {
   if (core.getState().canUndo) {
     core.undo();
     return;
   }
-  if (normalizeUndoBytes) {
-    const previous = normalizeUndoBytes;
-    normalizeUndoBytes = null;
-    await core.load(previous, { fileName });
-    core.setTool('text-edit');
-    setMode('select');
-    updatePageLabel();
-    updateList();
-    $('#undo').disabled = !core.getState().canUndo;
-    $('#normalizeStatus').textContent = 'Restored the document before font unification.';
-    return;
-  }
+  if (normalizeUndoBytes) await undoFontUnification();
 };
 $('#prev').onclick = () => {
   if (core.getState().pageCount) core.goToPage(Math.max(0, core.getCurrentPage() - 1));
