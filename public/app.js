@@ -236,7 +236,7 @@ async function replaceAll() {
         if (!rx.test(run.text)) continue;
         rx.lastIndex = 0;
         const newText = run.text.replace(rx, withText);
-        if (newText !== run.text) edits.push({ ...run, originalText: run.text, newText, background: '#ffffff' });
+        if (newText !== run.text) edits.push({ ...run, originalText: run.text, newText, background: '#ffffff', pageRotation: page.rotation || 0 });
       }
     }
     if (!edits.length) {
@@ -284,7 +284,7 @@ async function normalizeDocumentFont() {
     const edits = [];
     for (const page of core.getPages()) {
       for (const run of engine.readPage(page.index, page.rotation || 0)) {
-        edits.push({ ...run, originalText: run.text, newText: run.text, fontFamilyOverride: targetFont });
+        edits.push({ ...run, originalText: run.text, newText: run.text, fontFamilyOverride: targetFont, pageRotation: page.rotation || 0 });
       }
     }
     if (!edits.length) {
