@@ -20,6 +20,7 @@ try{
   editor=new PdfCanvasEditor(document.querySelector('#editor'),{
     workerSrc:'./vendor/original-edit/pdf.worker.min.js',
     pdfiumWasmUrl:'./vendor/original-edit/pdfium.wasm',
+    fontAssetsUrl:'./vendor/original-edit/fonts/',
     locale:'en',brandName:'Paperline Demo',brandTarget:'_self',templates:[]
   });
   await editor.ready();

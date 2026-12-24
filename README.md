@@ -19,9 +19,9 @@ Open [http://127.0.0.1:4173](http://127.0.0.1:4173). You can also start the app 
 - Add movable text, drawn signatures, and typed signatures.
 - Preview and save PDFs locally in the browser.
 
-The PDF.js worker, PDFium WebAssembly engine, and JavaScript bundles are included under `public/vendor/original-edit/`. The app does not need a CDN at runtime. PDF files are not uploaded to the local server.
+The PDF.js worker, PDFium WebAssembly engine, JavaScript bundles, and Liberation Sans/Work Sans fallback fonts are included under `public/vendor/original-edit/`. The app does not need a CDN at runtime. PDF files are not uploaded to the local server.
 
-Direct editing depends on the PDF's structure and fonts. Scanned pages have no text objects to edit, and some rotated text, form XObjects, or embedded fonts may not support replacement characters. Find and replace reports objects it could not update.
+Direct editing depends on the PDF's structure and fonts. The bundled fallback fonts improve replacement text when a PDF's embedded font lacks a character, though exact appearance still depends on the source font and glyph. Scanned pages have no text objects to edit, and some rotated text, form XObjects, or embedded fonts may not support replacement characters. Find and replace reports objects it could not update.
 
 See [ORIGINAL-TEXT-DEMO.md](ORIGINAL-TEXT-DEMO.md) for the direct editing flow and demo route.
 

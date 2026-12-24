@@ -12,6 +12,7 @@ let pendingText = '';
 const core = new PdfCanvas(surface, {
   workerSrc: './vendor/original-edit/pdf.worker.min.js',
   pdfiumWasmUrl: './vendor/original-edit/pdfium.wasm',
+  fontAssetsUrl: './vendor/original-edit/fonts/',
   initialZoom: 'fit-width',
   accent: '#256b4c',
   onError: (error) => {
@@ -221,7 +222,7 @@ async function replaceAll() {
   let engine;
   try {
     const source = await core.exportPdf();
-    engine = await PdfiumTextEngine.create('./vendor/original-edit/pdfium.wasm', source);
+    engine = await PdfiumTextEngine.create('./vendor/original-edit/pdfium.wasm', source, './vendor/original-edit/fonts/');
     const escaped = find.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
     const rx = new RegExp(escaped, 'ig');
     const edits = [];
