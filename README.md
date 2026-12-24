@@ -15,6 +15,7 @@ Open [http://127.0.0.1:4173](http://127.0.0.1:4173). You can also start the app 
 ## Features
 
 - Edit supported existing PDF text objects in place.
+- Press and drag within a text line to select characters before editing.
 - Find and replace supported text objects throughout a document.
 - Optionally unify all editable document text to Arial, Times, or Courier style.
 - Add movable text, drawn signatures, and typed signatures.
@@ -22,7 +23,7 @@ Open [http://127.0.0.1:4173](http://127.0.0.1:4173). You can also start the app 
 
 The PDF.js worker, PDFium WebAssembly engine, JavaScript bundles, and Liberation Sans/Work Sans fallback fonts are included under `public/vendor/original-edit/`. The app does not need a CDN at runtime. PDF files are not uploaded to the local server.
 
-When an edit introduces a character that was not in the original text run, Paperline rewrites the full run with one font so the new character does not appear in a different typeface from the rest of its line. Deleting a full line also moves following lines in the same paragraph up to close the gap, when their alignment and style match. The optional **Unify document font** action applies one selected font to every supported text run and preserves each run's size, bold/italic style, and color. Font width changes can affect spacing, and scanned pages or text in unsupported PDF structures cannot be normalized. Undo restores the document from before the normalization.
+When an edit introduces a character that was not in the original text run, Paperline rewrites the full run with one font so the new character does not appear in a different typeface from the rest of its line. Deleting a full line moves following lines in the same aligned text block up to close the gap, while stopping at larger paragraph or section breaks. The optional **Unify document font** action applies one selected font to every supported text run and preserves each run's size, bold/italic style, and color. Font width changes can affect spacing, and scanned pages or text in unsupported PDF structures cannot be normalized. Undo restores the document from before the normalization.
 
 See [ORIGINAL-TEXT-DEMO.md](ORIGINAL-TEXT-DEMO.md) for the direct editing flow and demo route.
 
