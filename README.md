@@ -16,12 +16,13 @@ Open [http://127.0.0.1:4173](http://127.0.0.1:4173). You can also start the app 
 
 - Edit supported existing PDF text objects in place.
 - Find and replace supported text objects throughout a document.
+- Optionally unify all editable document text to Arial, Times, or Courier style.
 - Add movable text, drawn signatures, and typed signatures.
 - Preview and save PDFs locally in the browser.
 
 The PDF.js worker, PDFium WebAssembly engine, JavaScript bundles, and Liberation Sans/Work Sans fallback fonts are included under `public/vendor/original-edit/`. The app does not need a CDN at runtime. PDF files are not uploaded to the local server.
 
-When an edit introduces a character that was not in the original text run, Paperline rewrites the full run with one font so the new character does not appear in a different typeface from the rest of its line. It keeps the run's position, size, color, and style, using a bundled font matched to the source family when needed. This makes each edited line consistent; a close substitute still may not match a proprietary embedded font exactly. Scanned pages have no text objects to edit, and some rotated text, form XObjects, or embedded fonts may not support replacement characters. Find and replace reports objects it could not update.
+When an edit introduces a character that was not in the original text run, Paperline rewrites the full run with one font so the new character does not appear in a different typeface from the rest of its line. The optional **Unify document font** action applies one selected font to every supported text run and preserves each run's size, bold/italic style, and color. Font width changes can affect spacing, and scanned pages or text in unsupported PDF structures cannot be normalized. Undo restores the document from before the normalization.
 
 See [ORIGINAL-TEXT-DEMO.md](ORIGINAL-TEXT-DEMO.md) for the direct editing flow and demo route.
 

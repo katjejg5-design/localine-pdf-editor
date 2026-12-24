@@ -8,6 +8,7 @@ let mode = 'select';
 let fileName = '';
 let selectedOriginal = null;
 let pendingText = '';
+let normalizeUndoBytes = null;
 
 const core = new PdfCanvas(surface, {
   workerSrc: './vendor/original-edit/pdf.worker.min.js',
@@ -44,6 +45,7 @@ async function loadFile(file) {
   }
   try {
     $('#status').textContent = 'Opening PDF…';
+    normalizeUndoBytes = null;
     await core.load(file, { fileName: file.name });
     fileName = file.name;
     $('#name').textContent = fileName;
@@ -65,6 +67,7 @@ async function loadFile(file) {
 core.on('load', ({ pageCount }) => {
   $('#empty').classList.add('hidden');
   $('#status').textContent = `${pageCount} pages`;
+  $('#normalizeBtn').disabled = !pageCount;
   updatePageLabel();
 });
 core.on('pagechange', () => {
@@ -243,6 +246,7 @@ async function replaceAll() {
     const failedKeys = new Set(result.failed.map((edit) => edit.key));
     const changed = edits.length - result.failed.length;
     if (changed) {
+      normalizeUndoBytes = null;
       await core.load(result.bytes, { fileName });
       core.setTool('text-edit');
       setMode('select');
@@ -264,7 +268,73 @@ async function replaceAll() {
 }
 $('#replaceBtn').onclick = replaceAll;
 
-$('#undo').onclick = () => core.undo();
+async function normalizeDocumentFont() {
+  if (!core.getState().pageCount) return alert('Choose a PDF first.');
+  const targetFont = $('#normalizeFont').value;
+  const fontLabel = $('#normalizeFont').selectedOptions[0].textContent;
+  const button = $('#normalizeBtn');
+  button.disabled = true;
+  $('#normalizeStatus').textContent = 'Reading text from every page…';
+  let engine;
+  try {
+    const source = await core.exportPdf();
+    engine = await PdfiumTextEngine.create('./vendor/original-edit/pdfium.wasm', source, './vendor/original-edit/fonts/');
+    const edits = [];
+    for (const page of core.getPages()) {
+      for (const run of engine.readPage(page.index, page.rotation || 0)) {
+        edits.push({ ...run, originalText: run.text, newText: run.text, fontFamilyOverride: targetFont });
+      }
+    }
+    if (!edits.length) {
+      $('#normalizeStatus').textContent = 'No editable text objects were found in this PDF.';
+      return;
+    }
+    $('#normalizeStatus').textContent = `Applying ${fontLabel} to ${edits.length} text run(s)…`;
+    const result = engine.applyEdits(edits);
+    const changed = edits.length - result.failed.length;
+    if (!changed) {
+      $('#normalizeStatus').textContent = 'Could not apply the selected font to the PDF text objects.';
+      return;
+    }
+    normalizeUndoBytes = new Uint8Array(source);
+    await core.load(result.bytes, { fileName });
+    core.setTool('text-edit');
+    setMode('select');
+    updatePageLabel();
+    updateList();
+    $('#undo').disabled = false;
+    $('#normalizeStatus').textContent = result.failed.length
+      ? `Applied ${fontLabel} to ${changed} text run(s); ${result.failed.length} could not be changed.`
+      : `Applied ${fontLabel} to ${changed} text run(s). Use Undo to restore the original font layout.`;
+  } catch (error) {
+    $('#normalizeStatus').textContent = 'Could not unify fonts. See details in the browser console.';
+    console.error(error);
+    alert(`Could not unify document fonts: ${error.message || error}`);
+  } finally {
+    engine?.destroy();
+    button.disabled = false;
+  }
+}
+$('#normalizeBtn').onclick = normalizeDocumentFont;
+
+$('#undo').onclick = async () => {
+  if (core.getState().canUndo) {
+    core.undo();
+    return;
+  }
+  if (normalizeUndoBytes) {
+    const previous = normalizeUndoBytes;
+    normalizeUndoBytes = null;
+    await core.load(previous, { fileName });
+    core.setTool('text-edit');
+    setMode('select');
+    updatePageLabel();
+    updateList();
+    $('#undo').disabled = !core.getState().canUndo;
+    $('#normalizeStatus').textContent = 'Restored the document before font unification.';
+    return;
+  }
+};
 $('#prev').onclick = () => {
   if (core.getState().pageCount) core.goToPage(Math.max(0, core.getCurrentPage() - 1));
 };
