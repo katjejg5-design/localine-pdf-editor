@@ -1,4 +1,4 @@
-﻿param(
+param(
   [int]$Port = 8765,
   [switch]$OpenBrowser
 )
@@ -34,6 +34,8 @@ if ($OpenBrowser) {
 try {
   while ($true) {
     $Client = $Listener.AcceptTcpClient()
+    $Client.ReceiveTimeout = 3000
+    $Client.SendTimeout = 10000
     try {
       $Stream = $Client.GetStream()
       $Reader = New-Object System.IO.StreamReader($Stream, [System.Text.Encoding]::ASCII, $false, 1024, $true)
@@ -76,4 +78,3 @@ try {
 } finally {
   $Listener.Stop()
 }
-

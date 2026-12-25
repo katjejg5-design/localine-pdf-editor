@@ -91,29 +91,36 @@ export async function inspectDocumentMetadata(bytes, pdfJsDoc) {
       });
       isPdfLibEncrypted = Boolean(pdfLibDoc.isEncrypted);
       if (!isPdfLibEncrypted) {
+        const {
+          PDFCheckBox,
+          PDFDropdown,
+          PDFOptionList,
+          PDFRadioGroup,
+          PDFTextField,
+          PDFSignature,
+        } = window.PDFLib;
         const form = pdfLibDoc.getForm();
         for (const field of form.getFields()) {
           const name = field.getName();
-          const ctor = field.constructor.name;
           let type = "text";
           let options = [];
           let value = "";
-          if (ctor === "PDFCheckBox") {
+          if (field instanceof PDFCheckBox) {
             type = "checkbox";
             value = field.isChecked();
-          } else if (ctor === "PDFDropdown" || ctor === "PDFOptionList") {
+          } else if (field instanceof PDFDropdown || field instanceof PDFOptionList) {
             type = "dropdown";
             options = field.getOptions();
             const sel = field.getSelected();
             value = sel && sel.length ? sel[0] : options[0] || "";
-          } else if (ctor === "PDFRadioGroup") {
+          } else if (field instanceof PDFRadioGroup) {
             type = "radio";
             options = field.getOptions();
             value = field.getSelected() || "";
-          } else if (ctor === "PDFTextField") {
+          } else if (field instanceof PDFTextField) {
             type = "text";
             value = field.getText() || "";
-          } else if (ctor === "PDFSignature") {
+          } else if (field instanceof PDFSignature) {
             type = "signature";
           }
           formFields.push({ name, type, options, value, pageIndex: 0 });
@@ -144,12 +151,14 @@ export async function inspectDocumentMetadata(bytes, pdfJsDoc) {
       try {
         const annotations = await page.getAnnotations({ intent: "display" });
         for (const annot of annotations) {
-          if (annot.subtype !== "Widget" || !annot.rect) continue;
-          const rect = unscaledViewport.convertToViewportRectangle(annot.rect);
-          const x = Math.min(rect[0], rect[2]);
-          const y = Math.min(rect[1], rect[3]);
-          const width = Math.abs(rect[2] - rect[0]);
-          const height = Math.abs(rect[3] - rect[1]);
+          const isWidget = annot.subtype === "Widget" || annot.annotationType === 20;
+          if (!isWidget || !annot.rect) continue;
+          const [vx1, vy1] = unscaledViewport.convertToViewportPoint(annot.rect[0], annot.rect[1]);
+          const [vx2, vy2] = unscaledViewport.convertToViewportPoint(annot.rect[2], annot.rect[3]);
+          const x = Math.min(vx1, vx2);
+          const y = Math.min(vy1, vy2);
+          const width = Math.abs(vx2 - vx1);
+          const height = Math.abs(vy2 - vy1);
           const fMeta = fieldMap.get(annot.fieldName);
           if (fMeta && fMeta.pageIndex === 0 && i > 0) {
             fMeta.pageIndex = i;
@@ -194,7 +203,7 @@ export async function inspectDocumentMetadata(bytes, pdfJsDoc) {
  * Finds text lines via PDF.js when PDFium cannot read/rewrite rotated or XObject text,
  * returning bounding boxes in display coordinates for clean whiteout + text fallback.
  */
-async function findFallbackTextMatches(pdfJsDoc, pages, query, { pageIndex = null, caseSensitive = false } = {}) {
+export async function findFallbackTextMatches(pdfJsDoc, pages, query, { pageIndex = null, caseSensitive = false } = {}) {
   if (!pdfJsDoc || !query) return [];
   const matches = [];
   const needle = caseSensitive ? query : query.toLowerCase();

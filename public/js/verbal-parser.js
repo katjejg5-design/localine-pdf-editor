@@ -22,17 +22,22 @@ window.VerbalCommandParser = (() => {
     return { text: stripped, pageIndex };
   }
 
-  function parse(rawInput) {
+  function parse(rawInput, { fromSpeech = false } = {}) {
     if (!rawInput || !rawInput.trim()) {
       return { type: "empty" };
     }
 
-    const normalized = rawInput
+    let cleaned = rawInput
       .trim()
       .replace(/[“”]/g, '"')
       .replace(/[‘’]/g, "'");
 
-    const { text, pageIndex } = extractPageModifier(normalized);
+    // Spoken transcripts often include trailing punctuation like "." or "!"
+    if (fromSpeech || !/["']\s*$/.test(cleaned)) {
+      cleaned = cleaned.replace(/[.!?。！？]+$/g, "").trim();
+    }
+
+    const { text, pageIndex } = extractPageModifier(cleaned);
     const lower = text.toLowerCase();
 
     // 1. Simple single-intent commands
@@ -177,6 +182,12 @@ window.VerbalCommandParser = (() => {
     );
     if (m) {
       return { type: "fill_field", field: m[2], value: m[1] };
+    }
+    m = text.match(
+      /^(?:type|put)\s+(.+?)\s+(?:in|into|for)\s+(?:field\s+)?(.+)$/i
+    );
+    if (m) {
+      return { type: "fill_field", field: cleanQuotes(m[2]), value: cleanQuotes(m[1]) };
     }
 
     // Dropdown: select "Option" in "Field"
