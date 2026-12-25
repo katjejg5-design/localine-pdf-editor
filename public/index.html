@@ -1,18 +1,426 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Paperline — PDF verbal edits</title>
-<link rel="stylesheet" href="./styles.css"></head>
-<body><header class="top"><div class="brand"><i>p</i>paperline</div><div class="topnote">A clearer way to finish your paperwork</div><div class="spacer"></div><button class="btn" id="undo" title="Remove the last edit">↶ Undo</button><button class="btn primary" id="download">↓ &nbsp;Save edited PDF</button></header>
-<div class="layout"><aside><div class="section"><div class="eyebrow">Your document</div><div class="upload" id="drop"><div class="ico">▤</div><b>Choose a PDF to get started</b><span>or drop your file here · processed in your browser</span><input id="file" type="file" accept="application/pdf" hidden></div></div><div class="section"><div class="eyebrow">Edit your PDF</div><div class="tools"><button class="tool on" data-mode="select"><span class="symbol">↖</span><span><b>Select & edit</b><small>Click existing text in the preview</small></span></button><button class="tool" data-mode="text"><span class="symbol">T</span><span><b>Add text</b><small>Write a word, sentence, or note</small></span></button><button class="tool" data-mode="sign"><span class="symbol">✎</span><span><b>Add signature</b><small>Draw it or type your name</small></span></button></div></div><div class="help">In <b>Select & edit</b>, click text and edit it directly on the page. Use <b>Add text</b> to place new text, or add a drawn or typed signature.</div></aside>
-<main class="center"><div class="docbar"><span class="filename" id="name">No document open</span><span class="pill" id="status">Ready</span><div class="pages"><button id="prev">‹</button><span id="pageLabel">— / —</span><button id="next">›</button></div></div><div class="stage" id="stage"><div class="surface" id="pdfSurface"></div><div class="empty" id="empty"><div class="big">▧</div><h2>Your PDF, ready for a finishing touch</h2><p>Open a PDF to preview its pages, edit original text, add text, and place a signature. Save the result as a new PDF when you’re done.</p><button class="btn primary" id="openBtn">Choose a PDF</button></div></div></main>
-<aside class="right"><div class="eyebrow">Edit details</div><h2 id="detailTitle">Make an edit</h2><p class="sub" id="detailSub">Choose a tool, then click a page to begin.</p><div id="formatControls"><div class="eyebrow" style="margin-top:19px">Text style & layout</div><div class="stylegrid"><select id="fontFamily" aria-label="Font"><option value="Helvetica">Arial style</option><option value="TimesRoman">Times style</option><option value="Courier">Courier style</option></select><input id="formatSize" type="number" min="6" max="72" value="16" aria-label="Font size in points"></div><div class="styleactions"><button class="formatbtn" id="boldBtn" title="Bold"><b>B</b></button><button class="formatbtn" id="italicBtn" title="Italic"><i>I</i></button><input id="formatColor" type="color" value="#202822" title="Text color" aria-label="Text color"><select id="formatAlign" aria-label="Text alignment"><option value="left">Align left</option><option value="center">Center</option><option value="right">Align right</option></select></div><p class="foot">Original line spacing stays with the PDF text object.</p></div><div id="directControls"><div class="eyebrow" style="margin-top:21px">Edit original text</div><p class="sub">Click a line to edit it. Press and drag across its text to select characters; press Enter or click outside to finish.</p><div class="field"><label for="directInput">Selected text</label><textarea id="directInput" placeholder="Click text in the PDF preview" disabled readonly></textarea></div></div><div id="textControls" class="hidden"><div class="field"><label for="textInput">Text</label><textarea id="textInput" placeholder="Type your text here…"></textarea></div><button class="btn primary" id="placeText">Add text to page</button></div><div id="replaceControls"><div class="eyebrow" style="margin-top:21px">Replace existing text</div><div class="field"><label for="findInput">Find in document</label><input type="text" id="findInput" placeholder="Text to replace"></div><div class="field"><label for="replaceInput">Replace with</label><input type="text" id="replaceInput" placeholder="New text"></div><button class="btn primary" id="replaceBtn">Find and replace</button><p class="foot" id="replaceStatus">Replaces supported text objects directly in the PDF.</p></div><div id="normalizeControls"><div class="eyebrow" style="margin-top:21px">Unify document font</div><div class="field"><label for="normalizeFont">Apply one font to all text</label><select id="normalizeFont"><option value="helvetica">Arial style</option><option value="times">Times style</option><option value="courier">Courier style</option></select></div><button class="btn" id="normalizeBtn" disabled>Unify all document text</button><button class="btn" id="undoNormalizeBtn" disabled>Undo font unification</button><p class="foot" id="normalizeStatus">Keeps size, bold, italic, and color. Font width may change page spacing. Undo restores the prior document.</p></div><div id="signControls" class="hidden"><div class="field"><label>Draw your signature</label><canvas class="sigpad" id="sigpad"></canvas></div><div class="field"><label for="typedSig">Or type your name</label><input type="text" id="typedSig" placeholder="Your full name"></div><button class="btn" id="clearSig">Clear drawing</button><button class="btn primary" id="placeSig">Add signature to page</button><div class="foot">Added signatures can be moved after placement.</div></div><div id="editListWrap" class="hidden"><div class="eyebrow" style="margin-top:24px">Edits on this page</div><div class="list" id="editList"></div></div><div class="foot">Your document is processed locally in your browser. No PDF is uploaded.</div></aside></div>
-<script type="module" src="./app.js"></script></body></html>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VerbalPDF — Edit Words, Forms &amp; Signatures</title>
+  <link rel="stylesheet" href="styles.css" />
+  <!-- pdf-lib for AcroForm field inspection/saving, Sample PDF generation, and encrypted PDF fallback -->
+  <script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header / File & Mode Toolbar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">V</div>
+        <div class="brand-text">
+          <span class="brand-name">VerbalPDF</span>
+          <span class="brand-tag">PDFium Direct Edit · Forms · Signatures</span>
+        </div>
+      </div>
 
+      <div class="toolbar-group file-actions">
+        <label class="btn btn-secondary" for="pdf-upload-input" title="Open a PDF file from your computer">
+          <span class="icon">📂</span> Open PDF
+        </label>
+        <input id="pdf-upload-input" type="file" accept="application/pdf,.pdf" hidden />
+        <button id="load-sample-btn" class="btn btn-ghost" title="Load a sample fillable PDF agreement to test">
+          ✨ Sample PDF
+        </button>
+      </div>
 
+      <div class="toolbar-divider"></div>
 
+      <!-- Primary Editing Modes -->
+      <div class="toolbar-group mode-tabs" role="tablist" aria-label="Editing mode">
+        <button class="mode-btn active" data-mode="text-edit" title="Click any existing PDF word or line to edit it directly in place">
+          <span>✏️</span> Edit Words
+        </button>
+        <button class="mode-btn" data-mode="select" title="Interact with form fields, move/resize placed items">
+          <span>🖱️</span> Forms / Select
+        </button>
+        <button class="mode-btn" data-mode="add-text" title="Click anywhere to add a new text box">
+          <span>T</span> Add Text
+        </button>
+        <button class="mode-btn" data-mode="whiteout" title="Place a white cover box over scanned or un-editable text">
+          <span>▭</span> Whiteout
+        </button>
+        <button class="mode-btn" data-mode="check" title="Click anywhere to place a checkmark (✓)">
+          <span>✓</span> Check
+        </button>
+        <button class="mode-btn" data-mode="highlight" title="Place a translucent highlight bar">
+          <span>🖍️</span> Highlight
+        </button>
+        <button class="mode-btn" data-mode="sign" title="Create and place a signature">
+          <span>✒️</span> Sign
+        </button>
+      </div>
 
+      <div class="toolbar-divider"></div>
 
+      <div class="toolbar-group history-actions">
+        <button id="undo-btn" class="btn btn-icon" title="Undo (Ctrl+Z)" disabled>↩</button>
+        <button id="redo-btn" class="btn btn-icon" title="Redo (Ctrl+Y)" disabled>↪</button>
+        <button id="find-replace-btn" class="btn btn-ghost" title="Find &amp; Replace words directly in PDF (Ctrl+F)">
+          🔍 Find &amp; Replace
+        </button>
+      </div>
 
+      <div class="toolbar-spacer"></div>
 
+      <div class="toolbar-group export-actions">
+        <label class="flatten-toggle" title="Bake form values permanently into the PDF so they cannot be altered later">
+          <input type="checkbox" id="flatten-forms-checkbox" />
+          <span>Flatten forms</span>
+        </label>
+        <button id="export-pdf-btn" class="btn btn-primary" disabled>
+          ⬇ Export PDF
+        </button>
+      </div>
+    </header>
+
+    <!-- Verbal Command Bar (Voice + Natural Language) -->
+    <section class="verbal-bar" aria-label="Verbal command bar">
+      <button id="voice-mic-btn" class="mic-btn" title="Click to dictate a verbal edit command (Web Speech API)">
+        <span class="mic-dot"></span>
+        <span id="voice-mic-label">Speak Command</span>
+      </button>
+
+      <div class="verbal-input-wrap">
+        <input
+          id="verbal-command-input"
+          type="text"
+          placeholder='Try: replace "February 1" with "March 15"  ·  fill "Full Name" with "Jane Doe"  ·  check "Agree"  ·  sign as "Jane Doe"'
+          autocomplete="off"
+        />
+        <button id="run-verbal-btn" class="btn btn-accent">Apply</button>
+      </div>
+
+      <button id="verbal-help-btn" class="btn btn-ghost btn-sm" title="See supported verbal commands">
+        ? Commands
+      </button>
+    </section>
+
+    <!-- Status / Verbal Feedback Banner -->
+    <div id="status-banner" class="status-banner hidden" role="status" aria-live="polite">
+      <span id="status-badge" class="status-badge">OK</span>
+      <span id="status-message">Ready</span>
+      <button id="status-dismiss" class="status-close" aria-label="Dismiss">&times;</button>
+    </div>
+
+    <!-- Main 3-Column Workspace -->
+    <div class="workspace">
+      <!-- Left Sidebar: Forms, Edits & Pages -->
+      <aside class="sidebar-left">
+        <div class="sidebar-tabs">
+          <button class="sidebar-tab active" data-tab="forms">
+            Form Fields <span id="form-count-badge" class="pill">0</span>
+          </button>
+          <button class="sidebar-tab" data-tab="edits">
+            Edits <span id="edits-count-badge" class="pill">0</span>
+          </button>
+          <button class="sidebar-tab" data-tab="pages">
+            Pages <span id="pages-count-badge" class="pill">0</span>
+          </button>
+        </div>
+
+        <div class="sidebar-body">
+          <!-- Form Fields Panel -->
+          <div id="panel-forms" class="sidebar-panel active">
+            <div class="panel-hint">
+              Fill detected PDF form fields below or directly on the document.
+            </div>
+            <div id="form-fields-list" class="form-fields-list">
+              <div class="empty-state">Load a PDF to inspect its form fields.</div>
+            </div>
+          </div>
+
+          <!-- Edits Log Panel -->
+          <div id="panel-edits" class="sidebar-panel">
+            <div class="panel-hint">
+              Direct PDFium text-object edits and verbal/form actions on this document.
+            </div>
+            <div id="edits-log-list" class="edits-log-list">
+              <div class="empty-state">No edits yet.</div>
+            </div>
+          </div>
+
+          <!-- Pages Panel -->
+          <div id="panel-pages" class="sidebar-panel">
+            <div id="pages-nav-list" class="pages-nav-list">
+              <div class="empty-state">No document loaded.</div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Live PDF Preview (PdfCanvas Surface) -->
+      <main class="preview-area">
+        <div class="preview-controls">
+          <div class="page-pager">
+            <button id="prev-page-btn" class="btn btn-icon btn-sm" disabled>◀</button>
+            <span id="page-indicator">Page 0 / 0</span>
+            <button id="next-page-btn" class="btn btn-icon btn-sm" disabled>▶</button>
+          </div>
+          <div class="mode-instruction" id="mode-instruction">
+            Open a PDF or click <strong>Sample PDF</strong> to begin editing words, filling forms, and signing.
+          </div>
+          <div class="zoom-controls">
+            <button id="zoom-out-btn" class="btn btn-icon btn-sm" title="Zoom out">−</button>
+            <span id="zoom-label">100%</span>
+            <button id="zoom-in-btn" class="btn btn-icon btn-sm" title="Zoom in">+</button>
+            <button id="zoom-fit-btn" class="btn btn-ghost btn-sm" title="Fit width">Fit</button>
+          </div>
+        </div>
+
+        <div id="pdf-stage" class="pdf-stage">
+          <!-- Empty Dropzone State -->
+          <div id="dropzone-empty" class="dropzone-empty">
+            <div class="dropzone-card">
+              <div class="dropzone-icon">📄</div>
+              <h2>Drop a PDF here to start editing</h2>
+              <p>
+                Directly rewrites original PDF text objects via PDFium WASM, supports scanned PDFs with whiteout + text overlays, fills AcroForms, and adds signatures—100% locally in your browser.
+              </p>
+              <div class="dropzone-cta">
+                <label class="btn btn-primary" for="pdf-upload-input">Choose PDF File</label>
+                <button id="empty-sample-btn" class="btn btn-secondary">Load Sample Agreement PDF</button>
+              </div>
+              <div class="quick-examples">
+                <div class="quick-title">Verbal Command Examples</div>
+                <code>replace "Draft" with "Final"</code>
+                <code>fill "Full Name" with "Alex Rivera"</code>
+                <code>check "I Agree"</code>
+                <code>sign as "Alex Rivera"</code>
+              </div>
+            </div>
+          </div>
+
+          <!-- PdfCanvas mounts here -->
+          <div id="pdfSurface" class="pdf-surface hidden"></div>
+        </div>
+      </main>
+
+      <!-- Right Inspector: Properties, Font Unification & Saved Signatures -->
+      <aside class="sidebar-right">
+        <div class="inspector-section">
+          <h3>Quick Actions</h3>
+          <div class="quick-action-grid">
+            <button id="quick-date-btn" class="btn btn-secondary btn-sm" disabled>📅 Add Date</button>
+            <button id="quick-sign-btn" class="btn btn-secondary btn-sm" disabled>✒️ New Signature</button>
+            <button id="quick-whiteout-btn" class="btn btn-secondary btn-sm" disabled>▭ Add Whiteout</button>
+            <button id="quick-delete-selected-btn" class="btn btn-ghost btn-sm" disabled>🗑️ Delete Item</button>
+          </div>
+        </div>
+
+        <div class="inspector-section">
+          <h3>Text &amp; Style</h3>
+          <div class="prop-row">
+            <label for="tool-font-size">Size (pt)</label>
+            <input id="tool-font-size" type="number" min="6" max="72" value="12" />
+          </div>
+          <div class="prop-row">
+            <label for="tool-font-family">Font</label>
+            <select id="tool-font-family">
+              <option value="helvetica">Arial / Helvetica</option>
+              <option value="times">Times Roman</option>
+              <option value="courier">Courier Mono</option>
+            </select>
+          </div>
+          <div class="prop-row">
+            <label>Style</label>
+            <div class="style-toggles">
+              <button id="tool-bold-btn" class="btn btn-secondary btn-xs" title="Bold"><b>B</b></button>
+              <button id="tool-italic-btn" class="btn btn-secondary btn-xs" title="Italic"><i>I</i></button>
+              <select id="tool-align-select" title="Alignment">
+                <option value="left">Left</option>
+                <option value="center">Center</option>
+                <option value="right">Right</option>
+              </select>
+            </div>
+          </div>
+          <div class="prop-row">
+            <label for="tool-text-color">Ink Color</label>
+            <div class="color-swatches">
+              <button class="swatch active" data-color="#111827" style="background:#111827" title="Black"></button>
+              <button class="swatch" data-color="#1d4ed8" style="background:#1d4ed8" title="Blue Ink"></button>
+              <button class="swatch" data-color="#b91c1c" style="background:#b91c1c" title="Red"></button>
+              <button class="swatch" data-color="#047857" style="background:#047857" title="Green"></button>
+              <input id="tool-text-color" type="color" value="#111827" title="Custom color" />
+            </div>
+          </div>
+        </div>
+
+        <div class="inspector-section">
+          <h3>Unify Document Font</h3>
+          <p class="section-hint">Rewrite all editable PDF text runs to one consistent font (keeps size, bold, italic &amp; color).</p>
+          <div class="unify-row">
+            <select id="unify-font-select">
+              <option value="helvetica">Arial style</option>
+              <option value="times">Times style</option>
+              <option value="courier">Courier style</option>
+            </select>
+            <button id="unify-font-btn" class="btn btn-secondary btn-sm" disabled>Apply</button>
+          </div>
+        </div>
+
+        <div class="inspector-section">
+          <div class="section-header-row">
+            <h3>Saved Signatures</h3>
+            <button id="open-sign-modal-btn" class="btn btn-ghost btn-xs">+ Create</button>
+          </div>
+          <div id="saved-signatures-list" class="saved-signatures-list">
+            <div class="empty-state">No saved signatures yet. Click "+ Create" or type <code>sign as "Your Name"</code>.</div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Signature Creation Modal -->
+  <div id="signature-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sig-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="sig-modal-title">Create Signature</h2>
+        <button class="modal-close" data-close-modal="signature-modal">&times;</button>
+      </div>
+
+      <div class="sig-tabs">
+        <button class="sig-tab active" data-sig-tab="draw">Draw</button>
+        <button class="sig-tab" data-sig-tab="type">Type</button>
+        <button class="sig-tab" data-sig-tab="upload">Upload Image</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Draw Tab -->
+        <div id="sig-panel-draw" class="sig-panel active">
+          <div class="sig-pad-toolbar">
+            <span>Draw with mouse, trackpad, or touch:</span>
+            <div class="sig-colors">
+              <button class="sig-color-btn active" data-sig-color="#111827" style="background:#111827" title="Black ink"></button>
+              <button class="sig-color-btn" data-sig-color="#1e3a8a" style="background:#1e3a8a" title="Navy ink"></button>
+              <button class="sig-color-btn" data-sig-color="#991b1b" style="background:#991b1b" title="Crimson ink"></button>
+            </div>
+            <button id="sig-clear-btn" class="btn btn-ghost btn-sm">Clear</button>
+          </div>
+          <canvas id="sig-draw-canvas" width="520" height="180"></canvas>
+        </div>
+
+        <!-- Type Tab -->
+        <div id="sig-panel-type" class="sig-panel">
+          <label class="field-label" for="sig-type-input">Full Name or Initials</label>
+          <input id="sig-type-input" type="text" placeholder="e.g. Jane Doe" />
+          <div class="sig-style-grid" id="sig-style-grid">
+            <button class="sig-style-option active" data-style="script">
+              <span class="preview-font style-script">Jane Doe</span>
+              <small>Flowing Script</small>
+            </button>
+            <button class="sig-style-option" data-style="formal">
+              <span class="preview-font style-formal">Jane Doe</span>
+              <small>Classic Serif</small>
+            </button>
+            <button class="sig-style-option" data-style="modern">
+              <span class="preview-font style-modern">Jane Doe</span>
+              <small>Executive Italic</small>
+            </button>
+          </div>
+          <canvas id="sig-type-preview-canvas" width="520" height="140" class="sig-type-canvas"></canvas>
+        </div>
+
+        <!-- Upload Tab -->
+        <div id="sig-panel-upload" class="sig-panel">
+          <label class="upload-sig-box" for="sig-upload-input">
+            <span>Upload PNG or JPG signature image</span>
+            <input id="sig-upload-input" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+          </label>
+          <label class="checkbox-inline">
+            <input id="sig-remove-bg" type="checkbox" checked />
+            <span>Automatically make white background transparent</span>
+          </label>
+          <div id="sig-upload-preview-wrap" class="sig-upload-preview hidden">
+            <img id="sig-upload-preview-img" alt="Uploaded signature preview" />
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-close-modal="signature-modal">Cancel</button>
+        <button id="sig-save-place-btn" class="btn btn-primary">Save &amp; Place on PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Find & Replace Modal -->
+  <div id="find-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="find-modal-title">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2 id="find-modal-title">Find &amp; Replace Words / Sentences</h2>
+        <button class="modal-close" data-close-modal="find-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <label class="field-label" for="find-query-input">Find word or phrase</label>
+        <input id="find-query-input" type="text" placeholder="Text to find..." />
+
+        <label class="field-label" for="replace-query-input" style="margin-top:12px;">Replace with</label>
+        <input id="replace-query-input" type="text" placeholder="Replacement text (leave empty to delete)..." />
+
+        <div class="find-options">
+          <label class="checkbox-inline">
+            <input id="find-case-sensitive" type="checkbox" />
+            <span>Match case</span>
+          </label>
+          <span id="find-matches-info" class="find-matches-info"></span>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" data-close-modal="find-modal">Cancel</button>
+        <button id="replace-all-btn" class="btn btn-primary">Replace in PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Verbal Commands Help Modal -->
+  <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="help-modal-title">Verbal &amp; Text Command Guide</h2>
+        <button class="modal-close" data-close-modal="help-modal">&times;</button>
+      </div>
+      <div class="modal-body help-body">
+        <h4>Editing Words &amp; Sentences (PDFium Direct + Fallback)</h4>
+        <ul>
+          <li><code>replace "old phrase" with "new phrase"</code> (or <code>change ... to ...</code>)</li>
+          <li><code>replace "draft" with "final" on page 2</code></li>
+          <li><code>delete "unwanted sentence"</code> (shifts following lines up automatically)</li>
+          <li><code>insert "Effective immediately." after "Section 1"</code></li>
+          <li><code>unify font to Arial</code> (or <code>Times</code> / <code>Courier</code>)</li>
+        </ul>
+
+        <h4>Form Filling &amp; Signing</h4>
+        <ul>
+          <li><code>fill "Full Name" with "Jordan Lee"</code> (or <code>set "Email" to "..."</code>)</li>
+          <li><code>check "I agree"</code> / <code>uncheck "Subscribe"</code></li>
+          <li><code>select "Engineering" in "Department"</code></li>
+          <li><code>sign as "Jordan Lee"</code> (generates &amp; places your signature)</li>
+          <li><code>add date</code> (fills date field or places today's date stamp)</li>
+        </ul>
+
+        <h4>Navigation &amp; Document Controls</h4>
+        <ul>
+          <li><code>go to page 2</code> · <code>next page</code> · <code>previous page</code></li>
+          <li><code>undo</code> · <code>redo</code> · <code>export pdf</code></li>
+        </ul>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" data-close-modal="help-modal">Got it</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/verbal-parser.js"></script>
+  <script src="js/sample-pdf.js"></script>
+  <script src="js/signature-pad.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

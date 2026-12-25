@@ -1,34 +1,30 @@
-# Paperline PDF Editor
+# VerbalPDF — PDFium Direct Text, Form & Signature Editor
 
-A local browser PDF editor for direct text editing, text placement, and signatures.
+A standalone browser-based PDF editing tool for **editing words and sentences**, **filling forms**, and **signing PDFs** — controlled via direct clicking, typed natural-language commands, or voice dictation.
 
-## Run locally
+## Quick Start
 
-Requirements: Node.js 18 or newer. No npm install step is needed.
+1. Double-click `launch.bat` (or run `powershell -ExecutionPolicy Bypass -File .\serve.ps1 -OpenBrowser`) to start the local server at `http://localhost:8765/`.
+   > Serving over `http://localhost` is required for `pdfium.wasm` and ES module loading, and enables microphone permissions for **Speak Command**.
+2. Click **Sample PDF** to test immediately with a 2-page fillable agreement, or drag and drop any `.pdf`.
 
-```powershell
-node server.js
-```
+## How It Handles Difficult PDFs
 
-Open [http://127.0.0.1:4173](http://127.0.0.1:4173). You can also start the app with `start-paperline.ps1` on Windows.
+- **Standard & Subsetted-Font PDFs:** Uses bundled **PDFium WASM** (`vendor/original-edit/pdfium.wasm`) + local `LiberationSans` / `WorkSans` TTF fallback fonts via `PdfCanvas` and `PdfiumTextEngine` to edit real PDF text objects in place (including dragging across characters in a line, paragraph reflow on line deletion, and **Unify Document Font**).
+- **Rotated Text, Form XObjects, or Unsupported Glyphs:** When PDFium cannot modify a text object directly, bulk replacements and inline edits automatically fall back to clean whiteout + replacement text layers.
+- **Scanned / Image-Only PDFs:** Detected automatically on load; use **Whiteout**, **Add Text**, **Check**, and **Sign** anywhere on the page.
+- **Interactive & Flat Forms:** Detects AcroForm text inputs, checkboxes, radio buttons, and dropdowns on the page and in the **Form Fields** sidebar, preserving AcroForm fields on export (with optional **Flatten forms**).
+- **Permissions-Restricted PDFs:** Automatically unlocks/rasterizes restricted pages during export if standard `pdf-lib` export is blocked by encryption flags.
 
-## Features
+## Verbal & Voice Commands
 
-- Edit supported existing PDF text objects in place.
-- Press and drag within a text line to select characters before editing.
-- Find and replace supported text objects throughout a document.
-- Optionally unify all editable document text to Arial, Times, or Courier style.
-- Add movable text, drawn signatures, and typed signatures.
-- Preview and save PDFs locally in the browser.
-
-The PDF.js worker, PDFium WebAssembly engine, JavaScript bundles, and Liberation Sans/Work Sans fallback fonts are included under `public/vendor/original-edit/`. The app does not need a CDN at runtime. PDF files are not uploaded to the local server.
-
-When an edit introduces a character that was not in the original text run, Paperline rewrites the full run with one font so the new character does not appear in a different typeface from the rest of its line. Deleting a full line moves following lines and nearby vector bullets in the same aligned text block up to close the gap, while stopping at larger paragraph or section breaks. The optional **Unify document font** action applies one selected font to every supported text run and preserves each run's size, bold/italic style, and color. Font width changes can affect spacing, and scanned pages or text in unsupported PDF structures cannot be normalized. Undo restores the document from before the normalization.
-
-See [ORIGINAL-TEXT-DEMO.md](ORIGINAL-TEXT-DEMO.md) for the direct editing flow and demo route.
-
-## Project structure
-
-- `server.js` serves the static app from `public/` on localhost.
-- `public/index.html`, `public/styles.css`, and `public/app.js` contain the original-style interface and app behavior.
-- `public/vendor/original-edit/` contains local editor dependencies and their license notices.
+Click **Speak Command** (Chrome/Edge) or type in the command bar:
+- `replace "old" with "new"` / `change old to new on page 2`
+- `insert "Note:" before "Section 1"`
+- `delete "unwanted sentence"`
+- `unify font to Arial` (or `Times` / `Courier`)
+- `fill "Full Name" with "Jane Doe"`
+- `check "Agree to Terms"` / `uncheck "Subscribe"`
+- `select "Engineering" in "Department"`
+- `sign as "Jane Doe"` / `add date`
+- `undo` / `redo` / `go to page 2` / `export`
