@@ -1,35 +1,56 @@
-# Paperline — VerbalPDF Editor (`Antigravity` branch)
+# Paperline PDF Editor
 
-A privacy-first, browser-based PDF editor for **editing words and sentences**, **filling forms**, and **signing PDFs** — controlled through direct on-page editing, typed natural-language commands, or voice dictation.
+**Paperline PDF Editor** is a local, privacy-first browser PDF editor for direct in-place text editing, text placement, form filling, and signatures.
 
-> **100% Client-Side Processing:** Your PDF files stay on your device and are never uploaded to any server. All rendering, PDFium WebAssembly text rewriting, form filling, signature compositing, and PDF export happen locally in the browser. The included local server only serves static application files.
-
----
-
-## Features
-
-- **Direct Word & Sentence Editing (`Edit Words`):** Powered by PDFium WebAssembly (`pdfium.wasm`) and `pdfcanvas`, allowing you to click existing PDF text lines, drag across characters to select substrings, and rewrite real PDF text objects in place. Deleting a full line shifts following lines in the same text block up to close the gap.
-- **Unify Document Font:** Rewrite all supported PDF text runs across the document to Arial (`helvetica`), Times (`times`), or Courier (`courier`) style while preserving font size, bold/italic style, and ink color (with one-click Undo).
-- **Form Filling (Interactive AcroForm + Flat PDFs):**
-  - Automatically detects AcroForm text inputs, checkboxes, radio groups, and dropdowns both directly on the page and in the **Form Fields** sidebar.
-  - Preserves AcroForm fields on export, with an optional **Flatten forms** toggle to bake values permanently into the PDF.
-  - For flat (non-fillable) PDFs, use **Add Text**, **Check (`✓`)**, and **Add Date** anywhere on the page.
-- **Signing:** Draw a signature on the canvas pad, type your name in three signature styles, or upload a PNG/JPG image (with optional automatic white-background removal), then drag and resize it on any page.
-- **Verbal & Voice Command Bar:** Type natural-language instructions or click **Speak Command** to dictate edits using your browser's Web Speech API.
-- **Built-in Sample PDF:** Click **Sample PDF** to generate a 2-page fillable employment agreement locally in-browser and test every feature immediately without supplying your own file.
+> **100% Client-Side Processing:** PDF files stay on your device and are never uploaded to any server. The local server only serves static files, while all PDF rendering, PDFium WebAssembly text rewriting, form filling, signature placement, and exporting run directly inside your browser.
 
 ---
 
-## Quick Start
+## How the Core Editor Works
+
+Paperline bundles **PDF.js**, the **PDFium WebAssembly** engine (`pdfium.wasm`), **pdfcanvas**, and local **Liberation Sans / Work Sans** fallback fonts under `public/vendor/original-edit/`:
+
+- Edit supported existing PDF text objects directly in place, or press and drag within a text line to select specific characters before editing.
+- When an edit introduces a character that was not in the original text run, Paperline rewrites the full run with one font so the new character does not appear in a different typeface from the rest of its line.
+- Deleting a full line moves following lines and nearby vector bullets in the same aligned text block up to close the gap, while stopping at larger paragraph or section breaks.
+- Find and replace supported text objects directly throughout a document.
+- Optionally **Unify document font** to apply Arial, Times, or Courier style to every supported text run while preserving size, bold/italic style, and color. Font width changes can affect spacing, and scanned pages or text in unsupported PDF structures cannot be normalized; Undo restores the prior document.
+
+See [ORIGINAL-TEXT-DEMO.md](ORIGINAL-TEXT-DEMO.md) for the direct editing flow and standalone demo route (`/original-text-demo.html`).
+
+---
+
+## Branches: `codex` vs `Antigravity`
+
+This repository maintains two complementary interfaces built on the same local `public/vendor/original-edit/` PDFium core:
+
+### `codex` Branch — Original Green Paperline Editor (100% Offline)
+- Uses the original green Paperline layout (`public/index.html`, `public/styles.css`, `public/app.js`).
+- Focused on direct PDFium text editing, find-and-replace, font unification, movable text placement, and drawn/typed signatures.
+- **Zero runtime CDN dependencies:** all runtime scripts, WASM binaries, and fonts are served locally from `public/vendor/original-edit/`.
+- Launched via Node.js 18+ (`node server.js` or `start-paperline.ps1` on `http://127.0.0.1:4173`).
+
+### `Antigravity` Branch *(Current Branch)* — VerbalPDF Studio, Forms & Difficult-PDF Fallbacks
+Branched off `codex` while keeping `server.js`, `package.json`, `start-paperline.ps1`, `public/original-text-demo.html`, and `public/vendor/original-edit/` intact, and expanding the main app (`public/index.html`, `public/styles.css`, `public/js/*`) with:
+- **Verbal & Voice Command Bar:** Type natural-language commands or dictate edits via microphone (Web Speech API) for word/sentence replacements, form filling, signing, and navigation.
+- **Interactive AcroForm Filling & Flattening:** Auto-detects PDF form fields (text inputs, checkboxes, radio groups, dropdowns) both on the page and in a **Form Fields** sidebar, preserves AcroForm data on export, and offers an optional **Flatten forms** toggle.
+- **Signature Pad + Image Upload:** Draw, type in 3 styles, or upload PNG/JPG signatures with automatic white-background removal.
+- **Built-in Sample PDF:** Generates a 2-page fillable employment agreement in-browser so you can test all features without uploading a file.
+- **Fallback Tiers for Difficult PDFs:** Automatic whiteout + text overlays when PDFium cannot rewrite rotated/XObject text, **Whiteout / Check / Highlight** tools for scanned PDFs, and 2× rasterized unlocked export for permissions-restricted PDFs.
+- **No-Node.js Windows Launcher:** Includes `serve.ps1` and `launch.bat` for running locally with built-in Windows PowerShell (`http://localhost:8765`) when Node.js is not installed.
+
+---
+
+## Run Locally
 
 ### Option 1: Node.js (macOS / Linux / Windows)
-Requires **Node.js 18+** (no `npm install` step required):
+Requirements: **Node.js 18 or newer**. No `npm install` step is needed.
 
 ```bash
 node server.js
 ```
 
-Open [http://127.0.0.1:4173](http://127.0.0.1:4173). On Windows, you can also launch via `start-paperline.ps1`.
+Open [http://127.0.0.1:4173](http://127.0.0.1:4173). On Windows, you can also start this server with `start-paperline.ps1`.
 
 ### Option 2: Windows PowerShell (No Node.js required)
 Double-click `launch.bat`, or run:
@@ -38,7 +59,7 @@ Double-click `launch.bat`, or run:
 powershell -ExecutionPolicy Bypass -File .\serve.ps1 -OpenBrowser
 ```
 
-This starts a lightweight local static server and opens [http://localhost:8765](http://localhost:8765).
+This starts a local static server and opens [http://localhost:8765](http://localhost:8765).
 
 > **Why a local HTTP server is required:** Opening `public/index.html` directly over `file://` triggers browser CORS restrictions on ES modules, Web Workers (`pdf.worker.min.js`), and `pdfium.wasm`. Running on `localhost` / `127.0.0.1` also enables microphone permissions for voice commands.
 
@@ -48,16 +69,16 @@ This starts a lightweight local static server and opens [http://localhost:8765](
 
 | PDF Type / Scenario | Behavior & Fallback |
 | --- | --- |
-| **Standard & Subsetted-Font PDFs** | Rewrites original PDF text objects directly via PDFium WASM, automatically substituting bundled `Liberation Sans` or `Work Sans` TTF fonts when an edit introduces characters missing from the original embedded font. |
-| **Rotated Text, Form XObjects, or Unsupported Glyphs** | When `PdfiumTextEngine` cannot modify a text object directly, bulk **Find & Replace** and verbal `replace`/`delete` commands automatically fall back to placing a clean whiteout rectangle + replacement text layer at the PDF.js text coordinates. |
+| **Standard & Subsetted-Font PDFs** | Rewrites original PDF text objects directly via PDFium WASM, substituting bundled `Liberation Sans` / `Work Sans` TTF fonts when new characters are missing from the embedded font. |
+| **Rotated Text, Form XObjects, or Unsupported Glyphs** | When `PdfiumTextEngine` cannot modify a text object directly, bulk **Find & Replace** and verbal `replace`/`delete` commands automatically fall back to placing a whiteout rectangle + replacement text layer at the PDF.js text coordinates. |
 | **Scanned / Image-Only PDFs** | Detected automatically on load (no OCR is performed). Use **Whiteout**, **Add Text**, **Check**, **Highlight**, and **Sign** to edit visually anywhere on the page. |
-| **Permissions-Restricted PDFs** | PDFs with an empty open-password and editing/copying restrictions load for editing; if standard export is blocked by encryption flags, export automatically falls back to 2× page rasterization with placed edits composited onto an unlocked PDF. PDFs requiring a user open-password cannot be opened without the password. |
-| **Offline Usage Note** | Core PDF rendering and PDFium WASM assets (`public/vendor/original-edit/`) are self-hosted with no runtime CDN requirement. Note that `pdf-lib` (`1.17.1`) is loaded via jsDelivr CDN in `public/index.html` for AcroForm inspection/saving, the **Sample PDF** generator, and encrypted-PDF export fallback; standard PDF viewing and PDFium text editing continue to work even if the CDN is unreachable. |
-| **Voice Dictation Browser Support** | **Speak Command** relies on the browser Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`), which is primarily supported in Chromium-based browsers (Chrome, Edge) over `localhost` or HTTPS. Typed verbal commands work in all modern browsers. |
+| **Permissions-Restricted PDFs** | PDFs with an empty open-password and editing/copying restrictions load for editing; if standard export is blocked by encryption flags, export falls back to 2× page rasterization with placed edits composited onto an unlocked PDF. PDFs requiring a user open-password cannot be opened without the password. |
+| **Offline Usage Note** | On `codex`, the app requires no CDN at all. On `Antigravity`, core PDF rendering and PDFium WASM assets (`public/vendor/original-edit/`) are self-hosted, while `pdf-lib` (`1.17.1`) is loaded via jsDelivr CDN in `public/index.html` for AcroForm inspection/saving, the **Sample PDF** generator, and encrypted-PDF export fallback; PDF viewing and PDFium text editing still work if offline. |
+| **Voice Dictation Browser Support** | **Speak Command** uses the browser Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`), primarily supported in Chromium-based browsers (Chrome, Edge) over `localhost` or HTTPS. Typed verbal commands work in all modern browsers. |
 
 ---
 
-## Verbal & Voice Commands
+## Verbal & Voice Commands (`Antigravity` Branch)
 
 Click **Speak Command** or type into the command bar and press **Apply** (`Enter`):
 
@@ -93,7 +114,7 @@ paperline-pdf-editor/
 ├── package.json                 # Package metadata & npm start script
 ├── ORIGINAL-TEXT-DEMO.md        # Notes on standalone original-text editing demo
 └── public/
-    ├── index.html               # VerbalPDF application shell
+    ├── index.html               # VerbalPDF application shell (codex uses original green shell)
     ├── styles.css               # Studio layout & component styles
     ├── original-text-demo.html  # Standalone minimal original-text editing demo
     ├── js/
