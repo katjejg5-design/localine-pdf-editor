@@ -694,6 +694,65 @@ html, body {
   font-size: 12px;
 }
 
+.format-strict-row {
+  margin-bottom: 8px;
+  color: var(--text-main);
+}
+
+.format-guard-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.format-check-item {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 7px;
+  background: #f8fafc;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.format-check-item.ok {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.format-check-item.warn {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.format-check-head {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.format-check-detail {
+  color: var(--text-muted);
+  font-size: 11px;
+  margin-top: 2px;
+}
+
+.format-guard-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.pill.ok {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.pill.warn {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
 /* Empty Dropzone */
 .dropzone-empty {
   margin: auto;

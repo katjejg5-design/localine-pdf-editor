@@ -7,6 +7,7 @@ import {
   unifyFontsWithPdfium,
   exportHybridPdf,
 } from "./pdf-engine.js";
+import { auditDocumentFormat, autoFixDocumentFormat } from "./format-guard.js";
 
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -66,6 +67,11 @@ import {
 
   const unifyFontSelect = $("unify-font-select");
   const unifyFontBtn = $("unify-font-btn");
+  const formatGuardBadge = $("format-guard-badge");
+  const formatGuardStrict = $("format-guard-strict");
+  const formatGuardList = $("format-guard-list");
+  const formatAuditBtn = $("format-audit-btn");
+  const formatAutofixBtn = $("format-autofix-btn");
   const savedSignaturesList = $("saved-signatures-list");
 
   // Signature Modal
@@ -206,14 +212,24 @@ import {
 
   // Style Controls
   function getCurrentStyle() {
+    const rawColor = toolTextColor.value || "#000000";
     return {
       fontFamily: toolFontFamily.value || "helvetica",
-      fontSize: Math.max(6, Math.min(72, Number(toolFontSize.value) || 12)),
+      fontSize: Math.max(6, Math.min(72, Number(toolFontSize.value) || 10)),
       bold: toolBoldBtn.classList.contains("active"),
       italic: toolItalicBtn.classList.contains("active"),
-      color: toolTextColor.value || "#111827",
+      color: formatGuardStrict?.checked && isNearBlack(rawColor) ? "#000000" : rawColor,
       align: toolAlignSelect.value || "left",
     };
+  }
+
+  function isNearBlack(hex) {
+    const c = (hex || "#000000").replace("#", "");
+    if (c.length !== 6) return true;
+    const r = parseInt(c.slice(0, 2), 16);
+    const g = parseInt(c.slice(2, 4), 16);
+    const b = parseInt(c.slice(4, 6), 16);
+    return r <= 75 && g <= 75 && b <= 75;
   }
 
   function applyStyleToSelection() {
@@ -282,11 +298,14 @@ import {
       quickSignBtn.disabled = false;
       quickWhiteoutBtn.disabled = false;
       unifyFontBtn.disabled = false;
+      formatAuditBtn.disabled = false;
+      formatAutofixBtn.disabled = false;
 
       setMode(meta.isLikelyScanned ? "whiteout" : "text-edit");
       renderFormWidgetsOnPages();
       refreshSidebars();
       updateControls();
+      runFormatAudit({ syncToolStyle: true }).catch(() => {});
 
       if (meta.isLikelyScanned) {
         showStatus(
@@ -359,19 +378,104 @@ import {
     refreshSidebars();
   });
 
+  let auditTimer = null;
+  function scheduleFormatAudit() {
+    if (!core.getState().pageCount) return;
+    clearTimeout(auditTimer);
+    auditTimer = setTimeout(() => {
+      runFormatAudit({ syncToolStyle: false }).catch(() => {});
+    }, 450);
+  }
+
+  async function runFormatAudit({ syncToolStyle = false } = {}) {
+    if (!core.getState().pageCount) return null;
+    const report = await auditDocumentFormat(core, { allowBlueLinks: true });
+    if (!report) return null;
+
+    if (syncToolStyle && formatGuardStrict.checked) {
+      toolFontSize.value = Math.round(report.bodyFontSize || 10);
+      if (report.bodyFontFamily === "times" || report.bodyFontFamily === "courier") {
+        toolFontFamily.value = report.bodyFontFamily;
+      } else {
+        toolFontFamily.value = "helvetica";
+      }
+      toolTextColor.value = "#000000";
+    }
+
+    formatGuardBadge.classList.remove("ok", "warn");
+    if (report.issuesCount === 0) {
+      formatGuardBadge.classList.add("ok");
+      formatGuardBadge.textContent = "Clean";
+    } else {
+      formatGuardBadge.classList.add("warn");
+      formatGuardBadge.textContent = `${report.issuesCount} issue${report.issuesCount > 1 ? "s" : ""}`;
+    }
+
+    formatGuardList.innerHTML = "";
+    for (const c of report.checks) {
+      const div = document.createElement("div");
+      div.className = `format-check-item ${c.ok ? "ok" : "warn"}`;
+      div.innerHTML = `
+        <div class="format-check-head">
+          <span>${escapeHtml(c.label)}</span>
+          <span>${c.ok ? "✓" : "!"}</span>
+        </div>
+        <div class="format-check-detail">${escapeHtml(c.detail)}</div>
+      `;
+      formatGuardList.appendChild(div);
+    }
+    return report;
+  }
+
+  async function runFormatAutoFix() {
+    if (!core.getState().pageCount) return;
+    formatAutofixBtn.disabled = true;
+    try {
+      const priorBytes = await core.exportPdf().catch(() => null);
+      showStatus("Auditing & repairing colors, font sizes, and section spacing...", "info", "FORMAT GUARD");
+      const res = await autoFixDocumentFormat(core, { allowBlueLinks: true });
+      if (res.bytes) {
+        if (priorBytes) docUndoBytesStack.push(new Uint8Array(priorBytes));
+        await loadPdfBytes(res.bytes, fileName, { resetHistory: false });
+      } else if (res.placedFixed > 0) {
+        core.getPages().forEach((p) => core.renderObjects?.(p));
+      }
+      await runFormatAudit({ syncToolStyle: true });
+      if (res.fixed) {
+        logAction("FORMAT GUARD", res.summary);
+        showStatus(res.summary, "success", "FORMAT FIXED");
+      } else {
+        showStatus("Format already meets VMock color, font-size, and spacing checks.", "success", "CLEAN");
+      }
+    } catch (err) {
+      console.error(err);
+      showStatus(`Format auto-fix failed: ${err?.message || err}`, "error", "ERROR");
+    } finally {
+      formatAutofixBtn.disabled = false;
+    }
+  }
+
+  formatAuditBtn.addEventListener("click", () => runFormatAudit({ syncToolStyle: false }));
+  formatAutofixBtn.addEventListener("click", runFormatAutoFix);
+
   core.on("change", () => {
     updateControls();
     renderFormWidgetsOnPages();
     refreshSidebars();
+    scheduleFormatAudit();
   });
 
   core.on("originaledit", ({ edit }) => {
     selectedOriginal = edit;
     if (edit) {
-      toolFontSize.value = Math.round(edit.fontSizeOverride || edit.fontSize || 12);
+      const rawColor = edit.colorOverride || edit.color || "#000000";
+      if (formatGuardStrict.checked && isNearBlack(rawColor) && rawColor.toLowerCase() !== "#000000") {
+        core.updateOriginalText({ colorOverride: "#000000" });
+      }
+      toolFontSize.value = Math.round(edit.fontSizeOverride || edit.fontSize || 10);
       toolBoldBtn.classList.toggle("active", Boolean(edit.boldOverride ?? edit.bold));
       toolItalicBtn.classList.toggle("active", Boolean(edit.italicOverride ?? edit.italic));
-      toolTextColor.value = edit.colorOverride || edit.color || "#111827";
+      toolTextColor.value = formatGuardStrict.checked && isNearBlack(rawColor) ? "#000000" : rawColor;
     }
     refreshSidebars();
   });
@@ -923,6 +1027,7 @@ import {
       replace,
       pageIndex,
       caseSensitive,
+      strictBlack: Boolean(formatGuardStrict?.checked),
     });
 
     if (res.changed === 0 && res.fallbackChanged === 0) {
@@ -951,8 +1056,8 @@ import {
             pageIndex: ft.pageIndex,
             text: ft.newText,
             fontFamily: ft.fontFamily || "helvetica",
-            fontSize: ft.fontSize || 11,
-            color: ft.color || "#111827",
+            fontSize: ft.fontSize || Number(toolFontSize.value) || 10,
+            color: formatGuardStrict?.checked ? "#000000" : ft.color || "#000000",
           });
         }
       }
@@ -1062,7 +1167,10 @@ import {
       }
       case "insert_around": {
         const priorBytes = await core.exportPdf().catch(() => null);
-        const res = await insertAroundWithPdfium(core, cmd);
+        const res = await insertAroundWithPdfium(core, {
+          ...cmd,
+          strictBlack: Boolean(formatGuardStrict?.checked),
+        });
         if (res.changed > 0 && res.bytes) {
           if (priorBytes) docUndoBytesStack.push(new Uint8Array(priorBytes));
           await loadPdfBytes(res.bytes, fileName, { resetHistory: false });
@@ -1075,6 +1183,23 @@ import {
       }
       case "unify_font": {
         await handleUnifyFont(cmd.font);
+        break;
+      }
+      case "check_format": {
+        const rep = await runFormatAudit({ syncToolStyle: false });
+        if (rep) {
+          showStatus(
+            rep.issuesCount === 0
+              ? "Format Guard: All VMock presentation checks look clean!"
+              : `Format Guard found ${rep.issuesCount} issue(s). Click Auto-Fix in the right panel.`,
+            rep.issuesCount === 0 ? "success" : "error",
+            "FORMAT AUDIT"
+          );
+        }
+        break;
+      }
+      case "fix_format": {
+        await runFormatAutoFix();
         break;
       }
       case "fill_field": {

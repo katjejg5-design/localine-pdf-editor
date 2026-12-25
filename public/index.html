@@ -218,7 +218,7 @@
           <h3>Text &amp; Style</h3>
           <div class="prop-row">
             <label for="tool-font-size">Size (pt)</label>
-            <input id="tool-font-size" type="number" min="6" max="72" value="12" />
+            <input id="tool-font-size" type="number" min="6" max="72" value="10" />
           </div>
           <div class="prop-row">
             <label for="tool-font-family">Font</label>
@@ -243,12 +243,30 @@
           <div class="prop-row">
             <label for="tool-text-color">Ink Color</label>
             <div class="color-swatches">
-              <button class="swatch active" data-color="#111827" style="background:#111827" title="Black"></button>
+              <button class="swatch active" data-color="#000000" style="background:#000000" title="Pure Black (#000000)"></button>
               <button class="swatch" data-color="#1d4ed8" style="background:#1d4ed8" title="Blue Ink"></button>
               <button class="swatch" data-color="#b91c1c" style="background:#b91c1c" title="Red"></button>
               <button class="swatch" data-color="#047857" style="background:#047857" title="Green"></button>
-              <input id="tool-text-color" type="color" value="#111827" title="Custom color" />
+              <input id="tool-text-color" type="color" value="#000000" title="Custom color" />
             </div>
+          </div>
+        </div>
+
+        <div class="inspector-section">
+          <div class="section-header-row">
+            <h3>Format Guard (VMock)</h3>
+            <span id="format-guard-badge" class="pill">—</span>
+          </div>
+          <label class="checkbox-inline format-strict-row" title="Keep edited/added text pure #000000 black and match the document body font size">
+            <input id="format-guard-strict" type="checkbox" checked />
+            <span>Strict #000000 &amp; match body size</span>
+          </label>
+          <div id="format-guard-list" class="format-guard-list">
+            <div class="empty-state">Load a PDF to audit colors, font sizes, and section spacing.</div>
+          </div>
+          <div class="format-guard-actions">
+            <button id="format-audit-btn" class="btn btn-secondary btn-sm" disabled>Audit</button>
+            <button id="format-autofix-btn" class="btn btn-primary btn-sm" disabled>Auto-Fix</button>
           </div>
         </div>
 
@@ -408,6 +426,7 @@
 
         <h4>Navigation &amp; Document Controls</h4>
         <ul>
+          <li><code>check format</code> · <code>fix format</code> (VMock color, font-size &amp; spacing guard)</li>
           <li><code>go to page 2</code> · <code>next page</code> · <code>previous page</code></li>
           <li><code>undo</code> · <code>redo</code> · <code>export pdf</code></li>
         </ul>

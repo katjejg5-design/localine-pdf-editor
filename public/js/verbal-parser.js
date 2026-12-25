@@ -50,6 +50,12 @@ window.VerbalCommandParser = (() => {
     if (/^(add date|date|insert date|stamp date|today'?s date)$/.test(lower)) {
       return { type: "add_date" };
     }
+    if (/^(check format|audit format|vmock check|format check)$/.test(lower)) {
+      return { type: "check_format" };
+    }
+    if (/^(fix format|fix formatting|auto fix format|normalize spacing)$/.test(lower)) {
+      return { type: "fix_format" };
+    }
     if (/^(sign|add signature|open signature|create signature)$/.test(lower)) {
       return { type: "sign", name: null };
     }

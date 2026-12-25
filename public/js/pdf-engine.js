@@ -23,7 +23,7 @@ function sanitizeForWinAnsi(str) {
 }
 
 function hexToRgb01(hex) {
-  const clean = (hex || "#111827").replace("#", "");
+  const clean = (hex || "#000000").replace("#", "");
   const full =
     clean.length === 3
       ? clean
@@ -37,6 +37,40 @@ function hexToRgb01(hex) {
     g: ((n >> 8) & 255) / 255,
     b: (n & 255) / 255,
   };
+}
+
+let measureCanvasCtx = null;
+function estimateTextWidth(text, fontSize = 10, fontFamily = "helvetica", bold = false, italic = false) {
+  if (!measureCanvasCtx && typeof document !== "undefined") {
+    measureCanvasCtx = document.createElement("canvas").getContext("2d");
+  }
+  if (!measureCanvasCtx) return (text || "").length * fontSize * 0.52;
+  const family =
+    fontFamily === "times"
+      ? '"Times New Roman", Times, serif'
+      : fontFamily === "courier"
+      ? '"Courier New", Courier, monospace'
+      : "Arial, Helvetica, sans-serif";
+  measureCanvasCtx.font = `${italic ? "italic " : ""}${bold ? "700 " : ""}${fontSize}px ${family}`;
+  return measureCanvasCtx.measureText(text || "").width;
+}
+
+function cleanEditedLineText(newText, replace) {
+  if (replace !== "") return newText;
+  return newText
+    .replace(/\s*\|\s*\|\s*/g, " | ")
+    .replace(/^\s*\|\s*|\s*\|\s*$/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function isDarkInk(hex) {
+  const clean = (hex || "#000000").replace("#", "");
+  if (clean.length !== 6) return true;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return r <= 75 && g <= 75 && b <= 75;
 }
 
 /**
@@ -249,7 +283,7 @@ async function findFallbackTextMatches(pdfJsDoc, pages, query, { pageIndex = nul
  * and falls back automatically to whiteout + text objects for any runs that
  * PDFium could not modify (e.g., rotated text, Form XObjects, or unsupported glyphs).
  */
-export async function replaceTextWithFallback(core, { find, replace, pageIndex = null, caseSensitive = false }) {
+export async function replaceTextWithFallback(core, { find, replace, pageIndex = null, caseSensitive = false, strictBlack = true }) {
   const sourceBytes = await core.exportPdf();
   const escaped = find.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
   const rx = new RegExp(escaped, caseSensitive ? "g" : "ig");
@@ -266,23 +300,49 @@ export async function replaceTextWithFallback(core, { find, replace, pageIndex =
       VENDOR_PATHS.fontAssetsUrl
     );
     const edits = [];
+    const siblingShifts = []; // { pageIndex, y, minX, deltaX, fontSize }
+
     for (const page of core.getPages()) {
       if (pageIndex !== null && page.index !== pageIndex) continue;
-      for (const run of engine.readPage(page.index, page.rotation || 0)) {
+      const pageRuns = engine.readPage(page.index, page.rotation || 0);
+      for (const run of pageRuns) {
         rx.lastIndex = 0;
         if (!rx.test(run.text)) continue;
         rx.lastIndex = 0;
         let newText = run.text.replace(rx, replace);
-        if (replace === "") {
-          newText = newText.replace(/\s{2,}/g, " ").trim();
-        }
+        newText = cleanEditedLineText(newText, replace);
         if (newText !== run.text) {
+          const oldW = estimateTextWidth(run.text, run.fontSize, run.fontFamily, run.bold, run.italic);
+          const newW = newText === "" ? 0 : estimateTextWidth(newText, run.fontSize, run.fontFamily, run.bold, run.italic);
+          const deltaX = newW - oldW;
+
+          // Record horizontal shift for any right-hand sibling runs on the same baseline
+          if ((page.rotation || 0) === 0 && Math.abs(deltaX) > 3) {
+            const hasRightSibling = pageRuns.some(
+              (other) =>
+                other.key !== run.key &&
+                Math.abs(other.y - run.y) <= Math.max(3, run.fontSize * 0.35) &&
+                other.x > run.x + run.w - 4 &&
+                other.x < 400 // Exclude right-aligned dates
+            );
+            if (hasRightSibling) {
+              siblingShifts.push({
+                pageIndex: page.index,
+                y: run.y,
+                minX: run.x + run.w - 2,
+                deltaX,
+                fontSize: run.fontSize,
+              });
+            }
+          }
+
           edits.push({
             ...run,
             pageIndex: page.index,
             originalText: run.text,
             newText,
             background: "#ffffff",
+            colorOverride: strictBlack && isDarkInk(run.color) ? "#000000" : undefined,
             pageRotation: page.rotation || 0,
           });
         }
@@ -295,6 +355,43 @@ export async function replaceTextWithFallback(core, { find, replace, pageIndex =
       pdfiumChanged = edits.length - pdfiumFailed.length;
       if (pdfiumChanged > 0) {
         updatedBytes = result.bytes;
+      }
+    }
+
+    // Shift right-hand sibling runs horizontally so same-line columns/pipes don't collide
+    if (pdfiumChanged > 0 && siblingShifts.length > 0 && updatedBytes) {
+      engine.destroy();
+      engine = await PdfiumTextEngine.create(
+        VENDOR_PATHS.pdfiumWasmUrl,
+        updatedBytes,
+        VENDOR_PATHS.fontAssetsUrl
+      );
+      let shiftedAny = false;
+      for (const sh of siblingShifts) {
+        const pagePtr = engine.page(sh.pageIndex);
+        if (!pagePtr) continue;
+        const runs = engine.readPage(sh.pageIndex, 0);
+        for (const r of runs) {
+          if (
+            Math.abs(r.y - sh.y) <= Math.max(3, sh.fontSize * 0.35) &&
+            r.x >= sh.minX &&
+            r.x < 400 // keep right-aligned dates anchored
+          ) {
+            for (const m of r.members) {
+              const mat = { ...m.matrix };
+              mat.e += sh.deltaX;
+              engine.setObjectMatrix(m.objPtr, mat);
+              shiftedAny = true;
+            }
+          }
+        }
+        if (shiftedAny) {
+          engine.m.FPDFPage_GenerateContent(pagePtr);
+          engine.reloadTextPage(sh.pageIndex);
+        }
+      }
+      if (shiftedAny) {
+        updatedBytes = engine.save();
       }
     }
   } finally {
@@ -320,9 +417,9 @@ export async function replaceTextWithFallback(core, { find, replace, pageIndex =
         y: f.y,
         width: f.w,
         height: f.h,
-        fontSize: Math.round(f.fontSize || 11),
+        fontSize: Math.round(f.fontSize || 10),
         newText: f.newText,
-        color: f.color || "#111827",
+        color: strictBlack && isDarkInk(f.color) ? "#000000" : f.color || "#000000",
         fontFamily: f.fontFamily || "helvetica",
       });
     }
@@ -334,7 +431,7 @@ export async function replaceTextWithFallback(core, { find, replace, pageIndex =
     for (const m of jsMatches) {
       rx.lastIndex = 0;
       let newText = m.text.replace(rx, replace);
-      if (replace === "") newText = newText.replace(/\s{2,}/g, " ").trim();
+      newText = cleanEditedLineText(newText, replace);
       fallbackTargets.push({
         pageIndex: m.pageIndex,
         x: m.x,
@@ -343,7 +440,7 @@ export async function replaceTextWithFallback(core, { find, replace, pageIndex =
         height: m.height,
         fontSize: m.fontSize,
         newText,
-        color: "#111827",
+        color: "#000000",
         fontFamily: "helvetica",
       });
     }
@@ -358,7 +455,7 @@ export async function replaceTextWithFallback(core, { find, replace, pageIndex =
   };
 }
 
-export async function insertAroundWithPdfium(core, { anchor, insertText, position = "after", pageIndex = null }) {
+export async function insertAroundWithPdfium(core, { anchor, insertText, position = "after", pageIndex = null, strictBlack = true }) {
   const sourceBytes = await core.exportPdf();
   const escaped = anchor.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
   const rx = new RegExp(escaped, "i");
@@ -384,6 +481,7 @@ export async function insertAroundWithPdfium(core, { anchor, insertText, positio
           originalText: run.text,
           newText,
           background: "#ffffff",
+          colorOverride: strictBlack && isDarkInk(run.color) ? "#000000" : undefined,
           pageRotation: page.rotation || 0,
         });
         break;
@@ -517,8 +615,8 @@ async function drawObjectsOnPdfLibDoc(pdfDoc, pagesMeta, objectsPages) {
         });
       } else if (obj.type === "text") {
         const font = await getFont(obj.fontFamily || "helvetica", obj.bold, obj.italic);
-        const size = obj.fontSize || 12;
-        const c = hexToRgb01(obj.color || "#111827");
+        const size = obj.fontSize || 10;
+        const c = hexToRgb01(obj.color || "#000000");
         const lines = sanitizeForWinAnsi(obj.text || "").split(/\r?\n/);
         lines.forEach((line, idx) => {
           const pt = displayToPdf(obj.x, obj.y + size * 0.9 + idx * size * 1.25, rot, pw, ph);
