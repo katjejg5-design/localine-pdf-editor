@@ -2,6 +2,7 @@ import { PdfCanvas } from "../vendor/original-edit/core.bundle.js";
 import {
   VENDOR_PATHS,
   inspectDocumentMetadata,
+  findFallbackTextMatches,
   replaceTextWithFallback,
   insertAroundWithPdfium,
   unifyFontsWithPdfium,
@@ -1114,8 +1115,8 @@ import { auditDocumentFormat, autoFixDocumentFormat } from "./format-guard.js";
   verbalHelpBtn.addEventListener("click", () => helpModal.classList.remove("hidden"));
 
   // Verbal Command Execution
-  async function executeVerbalCommand(raw) {
-    const cmd = window.VerbalCommandParser.parse(raw);
+  async function executeVerbalCommand(raw, { fromSpeech = false } = {}) {
+    const cmd = window.VerbalCommandParser.parse(raw, { fromSpeech });
     if (cmd.type === "empty") return;
 
     if (cmd.type === "undo") return doUndo();
@@ -1185,6 +1186,36 @@ import { auditDocumentFormat, autoFixDocumentFormat } from "./format-guard.js";
         await handleUnifyFont(cmd.font);
         break;
       }
+      case "highlight": {
+        if (!core.pdf) {
+          showStatus("Load a PDF first to highlight text.", "error", "NO PDF");
+          break;
+        }
+        const matches = await findFallbackTextMatches(core.pdf, core.getPages(), cmd.find, {
+          pageIndex: cmd.pageIndex,
+        });
+        if (!matches.length) {
+          showStatus(`Could not find "${cmd.find}" to highlight.`, "error", "NOT FOUND");
+          break;
+        }
+        for (const m of matches) {
+          core.addShape("rect", {
+            pageIndex: m.pageIndex,
+            x: Math.max(0, m.x - 1),
+            y: Math.max(0, m.y - 1),
+            width: Math.max(12, m.width + 2),
+            height: Math.max(10, m.height + 2),
+            fill: "#fde047",
+            opacity: 0.42,
+            stroke: null,
+            strokeWidth: 0,
+          });
+        }
+        logAction("HIGHLIGHT", `Highlighted "${cmd.find}" (${matches.length}x)`);
+        setMode("select");
+        showStatus(`Highlighted "${cmd.find}" (${matches.length} match(es)).`, "success", "HIGHLIGHTED");
+        break;
+      }
       case "check_format": {
         const rep = await runFormatAudit({ syncToolStyle: false });
         if (rep) {
@@ -1228,19 +1259,31 @@ import { auditDocumentFormat, autoFixDocumentFormat } from "./format-guard.js";
           if (sig) {
             addSavedSignature({ ...sig, label: cmd.name });
             const pages = core.getPages();
-            const lastIdx = pages.length - 1;
-            const p = pages[lastIdx];
+            let targetIdx = pages.length - 1;
+            let p = pages[targetIdx];
+            let sigX = Math.max(48, p.width * 0.1);
+            let sigY = Math.max(60, p.height * 0.62);
+            if (core.pdf) {
+              const cues = await findFallbackTextMatches(core.pdf, pages, "signature");
+              if (cues.length) {
+                const cue = cues[cues.length - 1];
+                targetIdx = cue.pageIndex;
+                p = pages[targetIdx];
+                sigX = Math.max(36, cue.x + 12);
+                sigY = Math.min(p.height - 60, cue.y + cue.height + 8);
+              }
+            }
             await core.addImage(sig.dataUrl, {
-              pageIndex: lastIdx,
-              x: Math.max(48, p.width * 0.1),
-              y: Math.max(60, p.height * 0.62),
+              pageIndex: targetIdx,
+              x: sigX,
+              y: sigY,
               width: 170,
               lockAspect: true,
             });
-            logAction("SIGN", `Signed as "${cmd.name}" on p.${lastIdx + 1}`);
-            core.goToPage(lastIdx);
+            logAction("SIGN", `Signed as "${cmd.name}" on p.${targetIdx + 1}`);
+            core.goToPage(targetIdx);
             setMode("select");
-            showStatus(`Placed signature for "${cmd.name}" on Page ${lastIdx + 1}. Drag to adjust.`, "success", "SIGNED");
+            showStatus(`Placed signature for "${cmd.name}" on Page ${targetIdx + 1}. Drag to adjust.`, "success", "SIGNED");
           }
         } else {
           openSignatureModal();
@@ -1285,10 +1328,36 @@ import { auditDocumentFormat, autoFixDocumentFormat } from "./format-guard.js";
     }
   });
 
+  // Quick command chips
+  document.querySelectorAll(".cmd-chip").forEach((chip) => {
+    chip.addEventListener("click", async () => {
+      const tpl = chip.dataset.cmd || "";
+      if (!tpl) return;
+      if (chip.dataset.autorun === "true") {
+        await executeVerbalCommand(tpl);
+        return;
+      }
+      verbalInput.value = tpl;
+      verbalInput.focus();
+      const firstEmpty = tpl.indexOf('""');
+      if (firstEmpty !== -1) {
+        verbalInput.setSelectionRange(firstEmpty + 1, firstEmpty + 1);
+      }
+    });
+  });
+
   // Web Speech API Voice Recognition
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognition = null;
   let isListening = false;
+  let startWatchdog = null;
+
+  function resetMicUi() {
+    clearTimeout(startWatchdog);
+    isListening = false;
+    voiceMicBtn.classList.remove("listening");
+    voiceMicLabel.textContent = "Speak Command";
+  }
 
   if (SpeechRecognition) {
     recognition = new SpeechRecognition();
@@ -1297,9 +1366,11 @@ import { auditDocumentFormat, autoFixDocumentFormat } from "./format-guard.js";
     recognition.continuous = false;
 
     recognition.onstart = () => {
+      clearTimeout(startWatchdog);
       isListening = true;
       voiceMicBtn.classList.add("listening");
       voiceMicLabel.textContent = "Listening...";
+      showStatus("Listening... speak your command now (click button again to stop).", "info", "VOICE");
     };
 
     recognition.onresult = (event) => {
@@ -1311,33 +1382,85 @@ import { auditDocumentFormat, autoFixDocumentFormat } from "./format-guard.js";
       }
       verbalInput.value = transcript.trim();
       if (isFinal && transcript.trim()) {
-        executeVerbalCommand(transcript.trim());
+        executeVerbalCommand(transcript.trim(), { fromSpeech: true }).catch((err) => {
+          showStatus(`Command failed: ${err?.message || err}`, "error", "VOICE");
+        });
       }
     };
 
     recognition.onerror = (e) => {
+      resetMicUi();
+      const hints = {
+        network:
+          "Browser speech service is unreachable (common if Google Speech is blocked). Press Win+H inside the command box on Windows for built-in Voice Typing, or type your command.",
+        "not-allowed":
+          "Microphone permission was denied. Allow microphone access in your browser address bar, or press Win+H in the command box.",
+        "service-not-allowed":
+          "Speech recognition is disabled in this browser. Press Win+H inside the command box on Windows or type your command.",
+        "audio-capture":
+          "No microphone device detected. Connect a mic or type your command directly.",
+        "no-speech":
+          "No speech detected. Try speaking closer to the microphone or type your command.",
+      };
       showStatus(
-        `Voice error (${e.error}). Ensure mic permission is allowed or type your command.`,
+        hints[e.error] || `Voice error (${e.error}). Press Win+H in the command box or type your command.`,
         "error",
         "VOICE"
       );
+      verbalInput.focus();
     };
 
     recognition.onend = () => {
-      isListening = false;
-      voiceMicBtn.classList.remove("listening");
-      voiceMicLabel.textContent = "Speak Command";
+      resetMicUi();
     };
   }
 
   voiceMicBtn.addEventListener("click", () => {
     if (!recognition) {
-      showStatus("Voice dictation requires Chrome or Edge over localhost. You can type commands anytime.", "error", "VOICE");
+      showStatus(
+        "Web Speech API is not supported in this browser. Press Win+H inside the command box on Windows for Voice Typing, or type your command.",
+        "error",
+        "VOICE"
+      );
       verbalInput.focus();
       return;
     }
-    if (isListening) recognition.stop();
-    else recognition.start();
+    if (isListening) {
+      resetMicUi();
+      try {
+        recognition.stop();
+      } catch {}
+      showStatus("Voice listening stopped.", "info", "VOICE");
+      return;
+    }
+    // Give immediate visual feedback before async onstart/onerror arrives
+    isListening = true;
+    voiceMicBtn.classList.add("listening");
+    voiceMicLabel.textContent = "Starting mic...";
+    showStatus("Starting microphone... Allow mic access if prompted (or press Win+H in the command box).", "info", "VOICE");
+
+    clearTimeout(startWatchdog);
+    startWatchdog = setTimeout(() => {
+      if (!isListening) return;
+      try {
+        recognition.abort();
+      } catch {}
+      resetMicUi();
+      showStatus(
+        "Microphone / speech service did not respond in time (speech server may be blocked or mic busy). Press Win+H inside the command box on Windows or type your command.",
+        "error",
+        "VOICE TIMEOUT"
+      );
+      verbalInput.focus();
+    }, 4500);
+
+    try {
+      recognition.start();
+    } catch (err) {
+      resetMicUi();
+      showStatus(`Could not start voice input: ${err?.message || err}`, "error", "VOICE");
+      verbalInput.focus();
+    }
   });
 
   // Export PDF (AcroForm-preserving + PDFium edits + Encrypted PDF fallback)

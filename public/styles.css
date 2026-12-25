@@ -344,6 +344,39 @@ html, body {
   color: #64748b;
 }
 
+.verbal-chips-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 14px;
+  background: #162032;
+  border-bottom: 1px solid #334155;
+  overflow-x: auto;
+}
+
+.chips-label {
+  font-size: 11px;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.cmd-chip {
+  border: 1px solid #334155;
+  background: #0f172a;
+  color: #cbd5e1;
+  border-radius: 12px;
+  padding: 2px 9px;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.cmd-chip:hover {
+  border-color: var(--accent);
+  color: #ffffff;
+  background: #1e293b;
+}
+
 /* Status Banner */
 .status-banner {
   display: flex;
@@ -920,9 +953,9 @@ html, body {
   position: absolute;
   pointer-events: auto;
   font-family: Helvetica, Arial, sans-serif;
-  border: 1px solid rgba(37, 99, 235, 0.45);
-  background: rgba(239, 246, 255, 0.72);
-  color: #0f172a;
+  border: 1px solid rgba(37, 99, 235, 0.55);
+  background: #f0f7ff;
+  color: #000000;
   border-radius: 2px;
   transition: border-color 0.12s, background 0.12s;
 }

@@ -102,6 +102,17 @@
       </button>
     </section>
 
+    <div class="verbal-chips-bar" aria-label="Quick command templates">
+      <span class="chips-label">Quick fill:</span>
+      <button type="button" class="cmd-chip" data-cmd='replace "" with ""'>replace "old" with "new"</button>
+      <button type="button" class="cmd-chip" data-cmd='delete ""'>delete "..."</button>
+      <button type="button" class="cmd-chip" data-cmd='fill "" with ""'>fill "field" with "value"</button>
+      <button type="button" class="cmd-chip" data-cmd='check ""'>check "box"</button>
+      <button type="button" class="cmd-chip" data-cmd='sign as ""'>sign as "name"</button>
+      <button type="button" class="cmd-chip" data-cmd="check format" data-autorun="true">check format</button>
+      <button type="button" class="cmd-chip" data-cmd="fix format" data-autorun="true">fix format</button>
+    </div>
+
     <!-- Status / Verbal Feedback Banner -->
     <div id="status-banner" class="status-banner hidden" role="status" aria-live="polite">
       <span id="status-badge" class="status-badge">OK</span>
@@ -437,6 +448,18 @@
     </div>
   </div>
 
+  <script>
+    if (window.location.protocol === "file:") {
+      var b = document.getElementById("status-banner");
+      var badge = document.getElementById("status-badge");
+      var msg = document.getElementById("status-message");
+      if (b && badge && msg) {
+        b.className = "status-banner error";
+        badge.textContent = "LOCAL SERVER REQUIRED";
+        msg.textContent = "Opened via file:// — browser security blocks ES modules and voice input. Double-click VerbalPDF on Desktop or launch.bat to open http://localhost:8765/.";
+      }
+    }
+  </script>
   <script src="js/verbal-parser.js"></script>
   <script src="js/sample-pdf.js"></script>
   <script src="js/signature-pad.js"></script>
