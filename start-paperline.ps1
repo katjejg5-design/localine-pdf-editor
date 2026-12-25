@@ -1,41 +1,71 @@
+$ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-$portOpen = $false
-$client = [System.Net.Sockets.TcpClient]::new()
-try {
-    $client.Connect('127.0.0.1', 4173)
-    $portOpen = $client.Connected
-} catch {
-    $portOpen = $false
-} finally {
-    $client.Dispose()
+$serverPath = Join-Path $projectRoot 'server.js'
+$port = 4173
+$logDirectory = Join-Path $env:LOCALAPPDATA 'Paperline'
+$logPath = Join-Path $logDirectory 'startup.log'
+
+New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
+Set-Content -LiteralPath $logPath -Value "[$(Get-Date -Format o)] Starting Paperline from $projectRoot" -Encoding UTF8
+
+function Test-PaperlinePort {
+    $client = [System.Net.Sockets.TcpClient]::new()
+    try {
+        $connect = $client.ConnectAsync('127.0.0.1', $port)
+        if (-not $connect.Wait(700)) { return $false }
+        return $client.Connected
+    } catch {
+        return $false
+    } finally {
+        $client.Dispose()
+    }
 }
 
+$portOpen = Test-PaperlinePort
 if (-not $portOpen) {
+    $nodePath = $null
     $nodeCommand = Get-Command 'node.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $nodeCommand) {
+    if ($nodeCommand) { $nodePath = $nodeCommand.Source }
+
+    foreach ($candidate in @(
+        (Join-Path $env:ProgramFiles 'nodejs\node.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\nodejs\node.exe')
+    )) {
+        if (-not $nodePath -and (Test-Path -LiteralPath $candidate -PathType Leaf)) { $nodePath = $candidate }
+    }
+
+    if (-not $nodePath) {
+        Add-Content -LiteralPath $logPath -Value 'Node.js was not found in PATH or standard install locations.'
         Add-Type -AssemblyName System.Windows.Forms
-        [System.Windows.Forms.MessageBox]::Show('Node.js could not be found. Install Node.js or add node.exe to PATH, then try again.', 'Paperline PDF Editor') | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("Node.js could not be found.`n`nSee $logPath for details.", 'Paperline PDF Editor') | Out-Null
         exit 1
     }
-    Start-Process -FilePath $nodeCommand.Source -ArgumentList 'server.js' -WorkingDirectory $projectRoot -WindowStyle Hidden
+
+    try {
+        $serverArgument = '"{0}"' -f $serverPath
+        $serverProcess = Start-Process -FilePath $nodePath -ArgumentList $serverArgument -WorkingDirectory $projectRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logDirectory 'server-output.log') -RedirectStandardError (Join-Path $logDirectory 'server-error.log') -PassThru
+        Add-Content -LiteralPath $logPath -Value "Launched node at $nodePath (PID $($serverProcess.Id))."
+    } catch {
+        Add-Content -LiteralPath $logPath -Value "Node launch failed: $($_.Exception.Message)"
+        Add-Type -AssemblyName System.Windows.Forms
+        [System.Windows.Forms.MessageBox]::Show("Paperline could not start Node.js.`n`nSee $logPath for details.", 'Paperline PDF Editor') | Out-Null
+        exit 1
+    }
+
     for ($attempt = 0; $attempt -lt 30; $attempt++) {
         Start-Sleep -Milliseconds 500
-        $client = [System.Net.Sockets.TcpClient]::new()
-        try {
-            $client.Connect('127.0.0.1', 4173)
-            $portOpen = $client.Connected
-        } catch {
-            $portOpen = $false
-        } finally {
-            $client.Dispose()
-        }
-        if ($portOpen) { break }
+        if (Test-PaperlinePort) { $portOpen = $true; break }
+        if ($serverProcess.HasExited) { break }
     }
 }
 
 if ($portOpen) {
-    Start-Process 'http://127.0.0.1:4173'
+    Add-Content -LiteralPath $logPath -Value "[$(Get-Date -Format o)] Opening http://127.0.0.1:$port/"
+    Start-Process "http://127.0.0.1:$port/"
 } else {
+    $serverErrorPath = Join-Path $logDirectory 'server-error.log'
+    $details = if (Test-Path -LiteralPath $serverErrorPath) { Get-Content -LiteralPath $serverErrorPath -Raw } else { 'No server error output was captured.' }
+    Add-Content -LiteralPath $logPath -Value "[$(Get-Date -Format o)] Server did not listen on port $port. $details"
     Add-Type -AssemblyName System.Windows.Forms
-    [System.Windows.Forms.MessageBox]::Show('Paperline could not start. Check that Node.js is installed and port 4173 is available.', 'Paperline PDF Editor') | Out-Null
+    [System.Windows.Forms.MessageBox]::Show("Paperline could not start on port $port.`n`nSee $logPath and $serverErrorPath for details.", 'Paperline PDF Editor') | Out-Null
 }
