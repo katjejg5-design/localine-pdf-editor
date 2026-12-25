@@ -28,6 +28,7 @@ if (-not $portOpen) {
     if ($nodeCommand) { $nodePath = $nodeCommand.Source }
 
     foreach ($candidate in @(
+        'C:\Program Files\WindowsApps\OpenAI.CodexPrimaryRuntime.v26-1221-1159-0_26.1221.1159.0_x64__3k8sg7r9htsxt\dependencies\node\bin\node.exe',
         (Join-Path $env:ProgramFiles 'nodejs\node.exe'),
         (Join-Path $env:LOCALAPPDATA 'Programs\nodejs\node.exe')
     )) {
