@@ -35,6 +35,11 @@ if (-not $portOpen) {
     }
 
     if (-not $nodePath) {
+        $bundledNode = Get-ChildItem -Path (Join-Path $env:ProgramFiles 'WindowsApps\OpenAI.CodexPrimaryRuntime*\dependencies\node\bin\node.exe') -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($bundledNode) { $nodePath = $bundledNode.FullName }
+    }
+
+    if (-not $nodePath) {
         Add-Content -LiteralPath $logPath -Value 'Node.js was not found in PATH or standard install locations.'
         Add-Type -AssemblyName System.Windows.Forms
         [System.Windows.Forms.MessageBox]::Show("Node.js could not be found.`n`nSee $logPath for details.", 'Paperline PDF Editor') | Out-Null
